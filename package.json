@@ -10,7 +10,7 @@
         "build": "tsc --build",
         "test": "tsx --test test/*.test.ts"
     },
-    "license": "ISC",
+    "license": "AGPL-3.0-only",
     "engines": {
         "node": ">= 24"
     },
