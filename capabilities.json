@@ -1,0 +1,22 @@
+{
+    "version": "1.0",
+    "name": "Somewear",
+    "description": "Receives Somewear webhooks and writes messages to Mission logs and waypoints to Missions, one rule per Somewear workspace.",
+    "compute": {
+        "memory": 256,
+        "timeout": 30
+    },
+    "permissions": [
+        { "resource": "mission:read", "required": true, "description": "Finds each paired Mission" },
+        { "resource": "mission-log:create", "required": true, "description": "Writes Somewear messages, health and data events to the Mission log" },
+        { "resource": "mission-feature:create", "required": true, "description": "Adds Somewear waypoints to the Mission" }
+    ],
+    "invocations": {
+        "incoming": {
+            "webhook": {
+                "description": "Somewear posts events to this Layer. Requests must carry the configured username and password.",
+                "default": { "enabled": true }
+            }
+        }
+    }
+}
