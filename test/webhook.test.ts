@@ -85,6 +85,14 @@ describe('somewear webhook', () => {
         assert.deepEqual(calls.at(-1)!.body!.keywords, ['#commslog', '#201', '#214']);
     });
 
+    it('discards events for a stopped pair and still answers success', async () => {
+        environment.Pairs = [{ WorkspaceId: '32803', Mission: 'Practice', Paused: true }];
+        const res = await send([{ type: 'Message', content: 'hello' }]);
+        assert.equal(res.status, 200);
+        assert.deepEqual(await res.json(), { message: '0 delivered' });
+        assert.equal(calls.length, 0);
+    });
+
     it('rejects a wrong password and writes nothing', async () => {
         assert.equal((await send([message], { password: 'wrong' })).status, 401);
         assert.equal(calls.length, 0);

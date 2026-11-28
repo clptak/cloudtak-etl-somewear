@@ -8,6 +8,9 @@ import { LOG_KEYWORDS, eventTime, logKeywords, logLine, parseSomewear, waypointM
 const Pair = Type.Object({
     WorkspaceId: Type.String({ description: 'Somewear workspace ID' }),
     Mission: Type.String({ description: 'Mission name (exact) or GUID' }),
+    Paused: Type.Optional(Type.Boolean({ description: 'Stopped: events for this pair are accepted and discarded' })),
+    WorkspaceName: Type.Optional(Type.String({ description: 'Label only' })),
+    MissionName: Type.Optional(Type.String({ description: 'Label only' })),
     MissionToken: Type.Optional(Type.String({ description: 'Only for a password protected Mission the Connection cannot otherwise write to' })),
     Keywords: Type.Optional(Type.Array(Type.String(), { description: `Mission Log keywords for this pair. Leave empty for ${LOG_KEYWORDS.join(' ')}` })),
 });
@@ -81,7 +84,7 @@ export default class Task extends ETL {
         const markers = { sent: 0, failed: 0 };
 
         for (const item of items) {
-            for (const pair of env.Pairs.filter((p) => p.WorkspaceId.trim() === item.workspaceId)) {
+            for (const pair of env.Pairs.filter((p) => !p.Paused && p.WorkspaceId.trim() === item.workspaceId)) {
                 try {
                     const wrote = await this.deliver(item, pair, env.DryRun, missions, markers);
                     if (wrote) written++;
