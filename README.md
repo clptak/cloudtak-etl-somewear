@@ -24,6 +24,7 @@ response but does not make Somewear retry, and CloudTAK does not confirm that TA
 |---|---|
 | WebhookUsername / WebhookPassword | What Somewear must send (Basic auth). Password of 20+ characters; everything is rejected until set |
 | Pairs | Somewear workspace ID to Mission name or GUID. `MissionToken` only for password protected Missions. `Keywords` sets that pair's Mission Log keywords; empty means `#commslog` `#201` `#214`. A `Paused` pair accepts and discards its events: they are not delivered later |
+| Workspaces | Labels for workspace IDs, offered by name when pairing. Delivery uses Pairs only |
 | DryRun | Check Missions and report what would be written, writing nothing |
 
 Create the Layer under a Connection (not as an Admin Layer). It needs the `mission:read` and

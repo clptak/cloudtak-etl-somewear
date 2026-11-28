@@ -15,9 +15,15 @@ const Pair = Type.Object({
     Keywords: Type.Optional(Type.Array(Type.String(), { description: `Mission Log keywords for this pair. Leave empty for ${LOG_KEYWORDS.join(' ')}` })),
 });
 
+const Workspace = Type.Object({
+    Id: Type.String({ description: 'Somewear workspace ID' }),
+    Name: Type.String({ description: 'Label shown when pairing' }),
+});
+
 const Input = Type.Object({
     WebhookUsername: Type.String({ default: 'somewear', description: 'Username Somewear must send' }),
     WebhookPassword: Type.String({ default: '', description: 'Password Somewear must send (at least 20 characters). Everything is rejected until set' }),
+    Workspaces: Type.Array(Workspace, { default: [], description: 'Labels for Somewear workspace IDs. Delivery uses Pairs only' }),
     Pairs: Type.Array(Pair, { default: [], description: 'Which Somewear workspace goes to which Mission' }),
     DryRun: Type.Boolean({ default: false, description: 'Check and log what would be written, but write nothing' }),
 });

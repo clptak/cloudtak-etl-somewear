@@ -2,7 +2,7 @@
     "name": "etl-somewear",
     "type": "module",
     "private": true,
-    "version": "0.5.0",
+    "version": "0.6.0",
     "description": "CloudTAK ETL: Somewear webhooks to Mission logs",
     "main": "dist/task.js",
     "scripts": {
