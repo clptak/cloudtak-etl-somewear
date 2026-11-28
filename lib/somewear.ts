@@ -25,6 +25,12 @@ export type SomewearItem = {
 
 export const LOG_KEYWORDS = ['#commslog', '#201', '#214'];
 
+/** A pair's own keywords, or the defaults when it has none. */
+export function logKeywords(own: string[] | undefined): string[] {
+    const cleaned = [...new Set((own ?? []).map((k) => k.trim()).filter(Boolean))];
+    return cleaned.length ? cleaned : LOG_KEYWORDS;
+}
+
 function record(value: unknown): Record<string, unknown> | undefined {
     return value && typeof value === 'object' && !Array.isArray(value)
         ? value as Record<string, unknown>
@@ -61,8 +67,47 @@ export function parseSomewear(body: unknown): SomewearItem[] {
     return items;
 }
 
+/** Position of a Waypoint event, or undefined if it has no usable one. */
+export function position(event: SomewearEvent): { lat: number, lon: number } | undefined {
+    const lat = Number(event.latitude?.trim() || Number.NaN);
+    const lon = Number(event.longitude?.trim() || Number.NaN);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return undefined;
+    return { lat, lon };
+}
+
+/** Map marker of a Waypoint event, addressed to one Mission. */
+export function waypointMarker({ id, who, event }: SomewearItem, missionGuid: string, now = new Date()) {
+    const at = position(event);
+    if (event.type !== 'Waypoint' || !at) return undefined;
+    const notes = event.notes?.trim();
+
+    return {
+        id,
+        type: 'Feature' as const,
+        properties: {
+            type: 'a-f-G',
+            how: 'h-g-i-g-o',
+            callsign: event.name?.replace(/\|/g, '-').trim() || `${who} waypoint`,
+            time: now.toISOString(),
+            start: now.toISOString(),
+            stale: new Date(now.getTime() + 10 * 60 * 1000).toISOString(),
+            remarks: `${notes ? `${notes} ` : ''}(Sent from Somewear by ${who})`,
+            archived: true,
+            dest: [{ 'mission-guid': missionGuid }],
+        },
+        geometry: { type: 'Point' as const, coordinates: [at.lon, at.lat] },
+    };
+}
+
 /** Mission log text, or undefined for events that are not logged. */
 export function logLine({ who, event }: SomewearItem): string | undefined {
+    if (event.type === 'Waypoint') {
+        const at = position(event);
+        if (!at) return undefined;
+        const name = event.name?.replace(/\|/g, '-').trim() || 'unnamed';
+        const notes = event.notes?.trim();
+        return `${who} - Waypoint "${name}" at ${at.lat.toFixed(5)}, ${at.lon.toFixed(5)}${notes ? ` - ${notes}` : ''}`;
+    }
     if (event.type === 'Message') {
         return event.content?.trim() ? `${who} - ${event.content}` : undefined;
     }
@@ -85,37 +130,4 @@ export function logLine({ who, event }: SomewearItem): string | undefined {
 export function eventTime(event: SomewearEvent): string | undefined {
     const ms = Date.parse(event.timestamp ?? '');
     return Number.isNaN(ms) ? undefined : new Date(ms).toISOString();
-}
-
-/** CoT feature for a Waypoint event, or undefined if it has no usable position. */
-export function waypointFeature(item: SomewearItem, now = new Date()) {
-    const { event } = item;
-    const lat = Number.parseFloat(event.latitude ?? '');
-    const lon = Number.parseFloat(event.longitude ?? '');
-    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return undefined;
-
-    const time = now.toISOString();
-    const notes = event.notes?.trim();
-
-    return {
-        id: item.id,
-        type: 'Feature' as const,
-        path: '/',
-        properties: {
-            type: 'a-f-G-E-S',
-            how: 'h-g-i-g-o',
-            callsign: (event.name ?? '').replace(/\|/g, '-').trim() || `Somewear waypoint ${time}`,
-            time,
-            start: time,
-            stale: new Date(now.getTime() + 10 * 60 * 1000).toISOString(),
-            remarks: notes ? `${notes} (Sent from Somewear App)` : 'Sent from Somewear App',
-            archived: true,
-            icon: 'COT_MAPPING_2525B/a-f/a-f-G',
-            'marker-color': '#ffffff',
-        },
-        geometry: {
-            type: 'Point' as const,
-            coordinates: [lon, lat, 9999999],
-        },
-    };
 }

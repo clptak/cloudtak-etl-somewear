@@ -3,12 +3,13 @@ import { Type, type Static, type TSchema } from '@sinclair/typebox';
 import type Schema from '@openaddresses/batch-schema';
 import ETL, { SchemaType, handler as internal, local, DataFlowType, InvocationType } from '@tak-ps/etl';
 import type { Event } from '@tak-ps/etl';
-import { LOG_KEYWORDS, eventTime, logLine, parseSomewear, waypointFeature, type SomewearItem } from './lib/somewear.js';
+import { LOG_KEYWORDS, eventTime, logKeywords, logLine, parseSomewear, waypointMarker, type SomewearItem } from './lib/somewear.js';
 
 const Pair = Type.Object({
     WorkspaceId: Type.String({ description: 'Somewear workspace ID' }),
     Mission: Type.String({ description: 'Mission name (exact) or GUID' }),
     MissionToken: Type.Optional(Type.String({ description: 'Only for a password protected Mission the Connection cannot otherwise write to' })),
+    Keywords: Type.Optional(Type.Array(Type.String(), { description: `Mission Log keywords for this pair. Leave empty for ${LOG_KEYWORDS.join(' ')}` })),
 });
 
 const Input = Type.Object({
@@ -77,11 +78,12 @@ export default class Task extends ETL {
         const missions = new Map<string, string>();
         let written = 0;
         let failed = 0;
+        const markers = { sent: 0, failed: 0 };
 
         for (const item of items) {
             for (const pair of env.Pairs.filter((p) => p.WorkspaceId.trim() === item.workspaceId)) {
                 try {
-                    const wrote = await this.deliver(item, pair, env.DryRun, missions);
+                    const wrote = await this.deliver(item, pair, env.DryRun, missions, markers);
                     if (wrote) written++;
                 } catch (err) {
                     failed++;
@@ -91,12 +93,15 @@ export default class Task extends ETL {
             }
         }
 
-        console.log(`ok - ${items.length} events, ${written} ${env.DryRun ? 'would be written (DryRun)' : 'written'}, ${failed} failed`);
+        console.log(`ok - ${items.length} events, ${written} ${env.DryRun ? 'would be written (DryRun)' : 'written'}, ${failed} failed, ${markers.sent} markers sent, ${markers.failed} markers failed`);
+
+        const markerNote = (markers.sent ? `, ${markers.sent} marker sent` : '')
+            + (markers.failed ? `, ${markers.failed} marker failed` : '');
 
         // A failure status lets Somewear know the delivery did not happen
         return failed
             ? { status: 502, message: `${failed} not delivered` }
-            : { status: 200, message: `${written} ${env.DryRun ? 'checked' : 'delivered'}` };
+            : { status: 200, message: `${written} ${env.DryRun ? 'checked' : 'delivered'}${markerNote}` };
     }
 
     private async deliver(
@@ -104,12 +109,12 @@ export default class Task extends ETL {
         pair: Static<typeof Pair>,
         dryRun: boolean,
         missions: Map<string, string>,
+        markers: { sent: number, failed: number },
     ): Promise<boolean> {
         const content = logLine(item);
-        const feature = item.event.type === 'Waypoint' ? waypointFeature(item) : undefined;
 
-        if (item.event.type === 'Waypoint' && !feature) throw new Error('Waypoint has no usable position');
-        if (!content && !feature) return false;
+        if (item.event.type === 'Waypoint' && !content) throw new Error('Waypoint has no usable position');
+        if (!content) return false;
 
         const headers: Record<string, string> = { 'Content-Type': 'application/json' };
         if (pair.MissionToken) headers.MissionAuthorization = pair.MissionToken;
@@ -117,17 +122,41 @@ export default class Task extends ETL {
 
         if (dryRun) {
             await this.fetch(`/api/marti/missions/${guid}`, { headers });
-        } else if (feature) {
-            await this.fetch(`/api/marti/missions/${guid}/cot`, { method: 'PUT', headers, body: JSON.stringify({ features: [feature] }) });
         } else {
             await this.fetch(`/api/marti/missions/${guid}/log`, {
                 method: 'POST',
                 headers,
-                body: JSON.stringify({ content, keywords: LOG_KEYWORDS, dtg: eventTime(item.event) }),
+                body: JSON.stringify({ content, keywords: logKeywords(pair.Keywords), dtg: eventTime(item.event) }),
             });
+
+            await this.sendMarker(item, guid, markers);
         }
 
         return true;
+    }
+
+    /**
+     * Best effort: the log entry is the record, so a failed marker never asks
+     * Somewear to retry (which would log the Waypoint twice). TAK Server only
+     * keeps it in the Mission if the Connection has a Data Sync for that Mission
+     */
+    private async sendMarker(item: SomewearItem, guid: string, markers: { sent: number, failed: number }): Promise<void> {
+        const marker = waypointMarker(item, guid);
+        if (!marker) return;
+
+        try {
+            const res = await this.fetch(`/api/layer/${this.etl.layer}/cot?archive=false`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type: 'FeatureCollection', features: [marker] }),
+            }) as { message?: string };
+
+            if (res.message !== 'Submitted') throw new Error(res.message || 'Not submitted');
+            markers.sent++;
+        } catch (err) {
+            markers.failed++;
+            console.error(`not ok - marker for workspace ${item.workspaceId}:`, err instanceof Error ? err.message : err);
+        }
     }
 
     private async missionGuid(mission: string, known: Map<string, string>): Promise<string> {
